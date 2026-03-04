@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "use-case-builder",
+  "owner": "jzallen",
+  "repo": "fred_simulations",
+  "path": ".claude/skills/use-case-builder",
+  "branch": "main",
+  "sha": "6ce4f6fd463e04787d4f912bc3742ad13914a7ff",
+  "source": "manual"
+}

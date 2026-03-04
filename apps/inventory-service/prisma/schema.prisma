@@ -1,0 +1,24 @@
+// inventory-service — MongoDB via Prisma
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/@prisma-generated/inventory-client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("INVENTORY_DATABASE_URL")
+}
+
+model InventoryItem {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  sku         String   @unique
+  name        String
+  description String?
+  quantity    Int      @default(0)
+  unitPrice   Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("inventory_items")
+}

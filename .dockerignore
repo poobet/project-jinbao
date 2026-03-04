@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.next/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+coverage/
+*.log
+.turbo/
+storybook-static/
+*.md
+.vscode/
+.idea/

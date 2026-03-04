@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "graphql-resolver-creator",
+  "owner": "jeremylongshore",
+  "repo": "claude-code-plugins-plus-skills",
+  "path": "planned-skills/generated/06-backend-dev/graphql-resolver-creator",
+  "branch": "main",
+  "sha": "78170e646b77d489c2d60423486e8180ec2a3083",
+  "source": "manual"
+}

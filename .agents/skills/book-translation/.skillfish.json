@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "book-translation",
+  "owner": "f",
+  "repo": "prompts.chat",
+  "path": ".windsurf/skills/book-translation",
+  "branch": "main",
+  "sha": "145f895353d69a8f6d8f435340f5e886726cfddb",
+  "source": "manual"
+}

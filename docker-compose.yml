@@ -1,0 +1,171 @@
+version: '3.9'
+
+# ─────────────────────────────────────────────────────────
+# Network topology
+#
+#   public   ← only api-gateway and web are exposed here
+#   internal ← everything else (microservices + infra)
+#
+#   Internet → [web:3000] [api-gateway:3001]
+#                              │
+#                         (internal only)
+#                    ┌─────────┴──────────┐
+#               [auth-service]   [inventory-service]
+#                    │                    │
+#              [postgres]            [mongodb]
+#                              [rabbitmq]
+# ─────────────────────────────────────────────────────────
+
+networks:
+  public:
+    driver: bridge
+  internal:
+    driver: bridge
+    internal: true   # blocks all outbound internet access from this network
+
+# ─────────────────────────────────────────────────────────
+# Infrastructure (internal network only — no host ports)
+# ─────────────────────────────────────────────────────────
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: jinbao-rabbitmq
+    # No host port bindings — accessible only via internal network
+    # For local dev inspection: uncomment lines below
+    # ports:
+    #   - '5672:5672'    # AMQP
+    #   - '15672:15672'  # Management UI
+    expose:
+      - '5672'
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: jinbao-postgres
+    # No host port bindings — accessible only via internal network
+    # ports:
+    #   - '5432:5432'
+    expose:
+      - '5432'
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-auth_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mongodb:
+    image: mongo:7-jammy
+    container_name: jinbao-mongodb
+    # No host port bindings — accessible only via internal network
+    # ports:
+    #   - '27017:27017'
+    expose:
+      - '27017'
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-inventory_db}
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD', 'mongosh', '--eval', 'db.adminCommand("ping")']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+# ─────────────────────────────────────────────────────────
+# Microservices (internal network only — no host ports)
+# ─────────────────────────────────────────────────────────
+  auth-service:
+    build:
+      context: .
+      dockerfile: apps/auth-service/Dockerfile
+    container_name: jinbao-auth-service
+    # No public port — reachable only via RabbitMQ on internal network
+    env_file: apps/auth-service/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - internal
+    restart: unless-stopped
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: apps/inventory-service/Dockerfile
+    container_name: jinbao-inventory-service
+    # No public port — reachable only via RabbitMQ on internal network
+    env_file: apps/inventory-service/.env
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - internal
+    restart: unless-stopped
+
+# ─────────────────────────────────────────────────────────
+# Gateway & Frontend (public + internal network)
+# ─────────────────────────────────────────────────────────
+  api-gateway:
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    container_name: jinbao-api-gateway
+    ports:
+      - '3001:3001'   # GraphQL endpoint — the ONLY public API entry point
+    env_file: apps/api-gateway/.env
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+    networks:
+      - public    # exposed to internet
+      - internal  # can reach rabbitmq and microservices
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: jinbao-web
+    ports:
+      - '3000:3000'   # Next.js frontend
+    environment:
+      NEXT_PUBLIC_GRAPHQL_URL: ${NEXT_PUBLIC_GRAPHQL_URL:-http://api-gateway:3001/graphql}
+    depends_on:
+      - api-gateway
+    networks:
+      - public    # exposed to internet
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+  postgres_data:
+  mongodb_data:
